@@ -47,13 +47,37 @@ const fmtTime = (iso) => {
 // because they never become statements at all: a drop whose filenames are all
 // malformed produces zero statements AND zero parse failures, and without this
 // it reported a clean "Done".
+const n = (v) => (typeof v === 'number' ? v.toLocaleString('en-US') : '?');
+const plural = (count, one, many) => `${n(count)} ${count === 1 ? one : many}`;
+
+// Every number on this panel says what it counts. "712 of 1,508" was read by
+// a client as 712 STATEMENTS out of 1,508 — it was files (a statement is a PDF
+// plus an XLSX), out of 754 statements, and the file number itself was wrong.
+// The server now counts files on disk and statements from the declared names
+// (u.counts); older servers without it fall back to the plain fields.
+const countsOf = (u) => {
+  const c = u.counts || {};
+  return {
+    filesReceived: c.files_received ?? u.file_count ?? 0,
+    filesExpected: c.files_expected ?? u.expected ?? null,
+    statementsExpected: c.statements_expected ?? null,
+    unreadableNames: c.unreadable_names || 0,
+  };
+};
+
+const filesLine = ({ filesReceived, filesExpected, statementsExpected }) =>
+  (filesExpected
+    ? `${n(filesReceived)} of ${plural(filesExpected, 'file', 'files')} received`
+    : `${plural(filesReceived, 'file', 'files')} received`) +
+  (statementsExpected ? ` (${plural(statementsExpected, 'statement', 'statements')})` : '');
+
 const sortProblemCount = (u) => {
   const p = u.progress || {};
   return (p.sort_unparseable || 0) + (p.sort_unpaired || 0) + (p.sort_duplicates || 0);
 };
 
 // One upload -> what the admin needs to know about it right now.
-const describe = (u) => {
+export const describeUpload = (u) => {
   const p = u.progress || {};
 
   // Mid-transfer and nothing arriving. The files already sent are kept, so the
@@ -72,12 +96,12 @@ const describe = (u) => {
       return {
         kind: 'failed',
         stalled: true,
-        label: 'Stalled',
+        label: 'Paused — no files arriving',
         detail:
-          `Nothing received for ${mins >= 1 ? `${mins} min` : 'over a minute'}. ` +
-          `The transfer stopped — ${(p.received ?? u.file_count ?? 0).toLocaleString('en-US')} of ` +
-          `${(u.expected ?? 0).toLocaleString('en-US')} files arrived and are kept. ` +
-          `Re-drop the same files on the Upload page to carry on from here.`,
+          `No files have arrived for ${mins >= 1 ? `${mins} min` : 'over a minute'} — ` +
+          `${filesLine(countsOf(u))}. Nothing is lost: on the computer that started ` +
+          `this upload, keep its tab open (it retries by itself) or drop the same ` +
+          `files on the Upload page again — only the missing ones are sent.`,
       };
     }
   }
@@ -88,33 +112,49 @@ const describe = (u) => {
       problems: 1, // the upload-level error is itself a reportable problem
       // A parked/cancelled upload has no error text — say what it means and
       // what to do, instead of pointing at details that do not exist.
-      detail:
-        u.error ||
-        'Cancelled or interrupted — the files already sent are kept; resume or re-upload from the Upload page.',
+      detail: u.error
+        ? `${u.error}.${u.error_what_to_do ? ` ${u.error_what_to_do}` : ''}`
+        : 'This upload stopped before it finished. Nothing from it was ingested — upload the files again.',
     };
   }
   if (u.status === 'done') {
     // "Done" with files rejected along the way is not a clean run, and saying
     // only "2,611 statements ingested" hid the two that never made it.
     const rejected = (p.parse_failed || 0) + sortProblemCount(u);
+    const { statementsExpected, filesReceived } = countsOf(u);
+    const ingested = p.parsed ?? p.sorted ?? 0;
+    const missing = statementsExpected != null ? Math.max(0, statementsExpected - ingested) : null;
+    let detail;
+    if (statementsExpected != null) {
+      detail =
+        `${n(ingested)} of ${plural(statementsExpected, 'statement', 'statements')} ingested` +
+        (missing ? ` · ${n(missing)} not ingested — open the details below` : '');
+    } else {
+      detail =
+        `${plural(ingested, 'statement', 'statements')} ingested from ${plural(filesReceived, 'file', 'files')}` +
+        (rejected ? ` · ${plural(rejected, 'problem', 'problems')} — open the details below` : '');
+    }
     return {
-      kind: rejected ? 'warned' : 'done',
-      label: 'Done',
-      detail:
-        `${(p.sorted ?? 0).toLocaleString('en-US')} statements ingested` +
-        (rejected ? ` · ${rejected.toLocaleString('en-US')} file(s) had problems` : ''),
+      kind: rejected || missing ? 'warned' : 'done',
+      label: rejected || missing ? 'Done — needs attention' : 'Done',
+      detail,
       problems: rejected,
     };
   }
   if (u.receiving) {
-    const total = u.expected;
+    const c = countsOf(u);
     return {
-      kind: 'active',
+      kind: c.unreadableNames ? 'warned' : 'active',
       label: 'Transferring',
-      detail: total
-        ? `${u.file_count.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} files received`
-        : `${u.file_count.toLocaleString('en-US')} files received`,
-      pct: total ? Math.round((u.file_count / total) * 100) : null,
+      // Warn while it is still transferring, not after: files whose names
+      // can't be read will not be ingested, whatever else happens.
+      detail:
+        filesLine(c) +
+        (c.unreadableNames
+          ? ` · ${plural(c.unreadableNames, 'file name', 'file names')} not recognised — ` +
+            `${c.unreadableNames === 1 ? 'that file' : 'those files'} won't be ingested`
+          : ''),
+      pct: c.filesExpected ? Math.round((c.filesReceived / c.filesExpected) * 100) : null,
     };
   }
   if (u.status === 'parsing' && p.parse_total) {
@@ -135,7 +175,7 @@ const describe = (u) => {
       label: u.status === 'sorting' ? 'Sorting' : 'Preparing parse',
       detail: p.sorted
         ? `${p.sorted.toLocaleString('en-US')} statements in ${p.batches} batch(es)`
-        : `${u.file_count.toLocaleString('en-US')} files`,
+        : plural(countsOf(u).filesReceived, 'file', 'files'),
       pct: null,
     };
   }
@@ -246,7 +286,7 @@ const IngestActivity = ({ limit = 6, onActiveChange }) => {
       </div>
       <ul className={styles.list}>
         {items.map((u) => {
-          const d = describe(u);
+          const d = describeUpload(u);
           return (
             <li
               key={u.upload_id}
@@ -276,7 +316,20 @@ const IngestActivity = ({ limit = 6, onActiveChange }) => {
                     onClick={async (e) => {
                       // The row navigates; the button must not.
                       e.stopPropagation();
-                      setCancelling((c) => ({ ...c, [u.upload_id]: true }));
+                      // Cancelling is permanent: a cancelled upload can never
+                      // be finished. It was one unguarded click inside a row
+                      // that is itself a link — say what it does first.
+                      const c = countsOf(u);
+                      const ok = window.confirm(
+                        `Cancel upload #${u.upload_id}?\n\n` +
+                          `${filesLine(c)}. A cancelled upload can't be continued and ` +
+                          `nothing from it will be ingested — all ` +
+                          `${c.filesExpected ? plural(c.filesExpected, 'file', 'files') : 'files'} ` +
+                          `would have to be uploaded again.\n\n` +
+                          `If the transfer only paused, keep the upload tab open instead.`
+                      );
+                      if (!ok) return;
+                      setCancelling((c2) => ({ ...c2, [u.upload_id]: true }));
                       try {
                         await cancelUpload(u.upload_id);
                         await load();
@@ -285,7 +338,7 @@ const IngestActivity = ({ limit = 6, onActiveChange }) => {
                       }
                     }}
                   >
-                    {cancelling[u.upload_id] ? 'Cancelling…' : 'Give up on this upload'}
+                    {cancelling[u.upload_id] ? 'Cancelling…' : 'Cancel this upload…'}
                   </button>
                 )}
                 {d.pct != null && (

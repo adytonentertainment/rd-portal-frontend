@@ -402,6 +402,14 @@ const LiveStatementUpload = () => {
   const status = upload?.status ?? null;
   const stageIndex = STAGE_STEPS.findIndex((s) => s.key === status);
   const unsortable = unsortableRows(upload);
+  // True counts from the server (files on disk, statements by declared name);
+  // older servers fall back to the plain fields. Files and statements are
+  // always labelled as such — a statement is a PDF plus an XLSX.
+  const counts = upload?.counts || {};
+  const filesReceived = counts.files_received ?? upload?.file_count ?? queued.length;
+  const filesExpected = counts.files_expected ?? upload?.expected ?? null;
+  const statementsExpected = counts.statements_expected ?? null;
+  const fmt = (v) => (typeof v === 'number' ? v.toLocaleString('en-US') : v);
 
   return (
     <div className={styles.liveContainer}>
@@ -570,12 +578,16 @@ const LiveStatementUpload = () => {
 
           <div className={styles.countersGrid}>
             <div className={styles.counter}>
-              <span className={styles.counterValue}>{upload.file_count ?? queued.length}</span>
-              <span className={styles.counterLabel}>files received</span>
+              <span className={styles.counterValue}>{fmt(filesReceived)}</span>
+              <span className={styles.counterLabel}>
+                {filesExpected ? `of ${fmt(filesExpected)} files received` : 'files received'}
+              </span>
             </div>
             <div className={styles.counter}>
-              <span className={styles.counterValue}>{sortStats ? sortStats.statements : '—'}</span>
-              <span className={styles.counterLabel}>statements sorted</span>
+              <span className={styles.counterValue}>{sortStats ? fmt(sortStats.statements) : '—'}</span>
+              <span className={styles.counterLabel}>
+                {statementsExpected ? `of ${fmt(statementsExpected)} statements sorted` : 'statements sorted'}
+              </span>
             </div>
             <div className={styles.counter}>
               <span className={styles.counterValue}>{parseStats ? parseStats.parsed : '—'}</span>
@@ -593,13 +605,20 @@ const LiveStatementUpload = () => {
             </div>
           </div>
 
-          {phase === 'failed' && stats.error && <div className={styles.failDetail}>Pipeline error: {stats.error}</div>}
+          {phase === 'failed' && (upload.error || stats.error) && (
+            <div className={styles.failDetail}>
+              {upload.error || stats.error}
+              {upload.error_what_to_do ? `. ${upload.error_what_to_do}` : ''}
+            </div>
+          )}
 
           {phase === 'done' && (
             <div className={styles.summaryPanel}>
               <div className={styles.summaryHeadline}>
                 <FaCheckCircle className={styles.summaryIcon} />
-                {upload.file_count} files → {sortStats?.batches ?? 0} batch
+                {fmt(parseStats?.parsed ?? sortStats?.statements ?? 0)}
+                {statementsExpected ? ` of ${fmt(statementsExpected)}` : ''} statements ingested from{' '}
+                {fmt(filesReceived)} files → {sortStats?.batches ?? 0} batch
                 {(sortStats?.batches ?? 0) === 1 ? '' : 'es'}
                 {preview ? ` → ${preview.writerCount} writer${preview.writerCount === 1 ? '' : 's'}` : ''}
               </div>
