@@ -128,7 +128,13 @@ export const describeUpload = (u) => {
     if (statementsExpected != null) {
       detail =
         `${n(ingested)} of ${plural(statementsExpected, 'statement', 'statements')} ingested` +
-        (missing ? ` · ${n(missing)} not ingested — open the details below` : '');
+        (missing
+          ? ` · ${n(missing)} not ingested — open the details below`
+          : rejected
+            ? // every statement made it, but some files were still turned
+              // away (a duplicate, an unpaired half) — don't hide those
+              ` · ${plural(rejected, 'file problem', 'file problems')} — open the details below`
+            : '');
     } else {
       detail =
         `${plural(ingested, 'statement', 'statements')} ingested from ${plural(filesReceived, 'file', 'files')}` +

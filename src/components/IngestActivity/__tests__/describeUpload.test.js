@@ -84,6 +84,18 @@ test('a clean finished upload says so plainly', () => {
   expect(d).toMatchObject({ kind: 'done', label: 'Done', detail: '754 of 754 statements ingested' });
 });
 
+test('every statement ingested but a duplicate file was turned away still says so', () => {
+  const d = describeUpload({
+    upload_id: 32,
+    status: 'done',
+    receiving: false,
+    counts: { ...PUB26H2, files_received: 1509 },
+    progress: { sorted: 754, parsed: 754, parse_total: 754, parse_failed: 0, sort_duplicates: 1 },
+  });
+  expect(d.detail).toBe('754 of 754 statements ingested · 1 file problem — open the details below');
+  expect(d.label).toBe('Done — needs attention');
+});
+
 test('an older server without counts still gets labelled numbers', () => {
   const d = describeUpload({
     upload_id: 9,
