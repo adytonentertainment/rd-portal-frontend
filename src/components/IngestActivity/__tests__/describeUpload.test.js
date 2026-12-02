@@ -49,7 +49,8 @@ test('a cancelled upload shows the server explanation, never an engineering erro
     status: 'failed',
     receiving: false,
     error: 'Upload cancelled by daniel@example.com after 1,076 of 1,508 files had arrived',
-    error_what_to_do: "Nothing from this upload was ingested, and a cancelled upload can't be continued. Upload the full set of files again.",
+    error_what_to_do:
+      "Nothing from this upload was ingested, and a cancelled upload can't be continued. Upload the full set of files again.",
     counts: { ...PUB26H2, files_received: 1076 },
   });
   expect(d.detail).toBe(
