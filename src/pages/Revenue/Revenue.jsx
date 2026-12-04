@@ -60,6 +60,7 @@ import {
 import SmartCsvParser from '../../utils/smartCsvParser';
 import { normalizeSourceName } from '../../utils/sourceNormalization';
 import IncomePeriodParser from '../../utils/incomePeriodParser';
+import { latestPeriodSpan, earningsForRange } from '../../utils/statementPeriods';
 import { formatCurrency as smartFormat, formatCompact } from '../../utils/currencyFormatter';
 import { mockCoverFor } from '../../utils/mockCover';
 import {
@@ -1230,13 +1231,35 @@ const Revenue = ({ portalPreviewWriterId = null }) => {
     return Array.from(quartersSet).sort().reverse(); // Most recent first
   }, [transactions]);
 
-  // Seed the range to the data's span the first time data arrives. Only sets
-  // when unset — the user is free to pick quarters outside the data range.
+  // Seed the range when data arrives. The live portal opens on the client's
+  // LATEST statement period: showing every period summed by default read as
+  // one statement's money and confused clients (Dec 2026). Re-seeded once per
+  // loaded earnings payload, so switching writer opens on that writer's latest
+  // statement, while a range the user picks is left alone. The demo keeps
+  // the data's full span, and only seeds when unset.
+  const seededEarnings = useRef(null);
   useEffect(() => {
     if (availableQuarters.length === 0) return;
+    if (isLivePortal) {
+      if (!netEarnings || seededEarnings.current === netEarnings) return;
+      seededEarnings.current = netEarnings;
+      const latest = latestPeriodSpan(netEarnings.periods);
+      if (latest) {
+        setRangeFrom(latest.from);
+        setRangeTo(latest.to);
+        return;
+      }
+    }
     setRangeFrom((cur) => cur ?? availableQuarters[availableQuarters.length - 1]);
     setRangeTo((cur) => cur ?? availableQuarters[0]);
-  }, [availableQuarters]);
+  }, [availableQuarters, isLivePortal, netEarnings]);
+
+  // The payment waterfall for the statement periods inside the selected range,
+  // so "Net payable" always describes the same statements as the charts.
+  const rangeEarnings = useMemo(
+    () => earningsForRange(netEarnings, rangeFrom, rangeTo),
+    [netEarnings, rangeFrom, rangeTo]
+  );
 
   // Filter and sort transactions - MUST BE DEFINED BEFORE CHART DATA
   const filteredTransactions = useMemo(() => {
@@ -3253,7 +3276,7 @@ const Revenue = ({ portalPreviewWriterId = null }) => {
           )}
           {/* How net was reached — the same waterfall as the writer's PDF, so the
               headline never silently contradicts their statement. */}
-          {isLivePortal && netEarnings && Number(netEarnings.statements) > 0 && (
+          {isLivePortal && rangeEarnings && Number(rangeEarnings.statements) > 0 && (
             <div
               style={{
                 display: 'flex',
@@ -3269,11 +3292,11 @@ const Revenue = ({ portalPreviewWriterId = null }) => {
               }}
             >
               {[
-                [t('waterfall.grossEarned'), netEarnings.gross, null],
-                [t('waterfall.broughtForward'), netEarnings.carried_forward_in, '+'],
-                [t('waterfall.recouped'), netEarnings.recouped, null],
-                [t('waterfall.carriedForward'), netEarnings.carried_forward_out, '−'],
-                [t('waterfall.commission'), netEarnings.commission, '−'],
+                [t('waterfall.grossEarned'), rangeEarnings.gross, null],
+                [t('waterfall.broughtForward'), rangeEarnings.carried_forward_in, '+'],
+                [t('waterfall.recouped'), rangeEarnings.recouped, null],
+                [t('waterfall.carriedForward'), rangeEarnings.carried_forward_out, '−'],
+                [t('waterfall.commission'), rangeEarnings.commission, '−'],
               ]
                 .filter(([, v]) => Number(v) !== 0)
                 .map(([label, value, sign]) => (
@@ -3287,7 +3310,7 @@ const Revenue = ({ portalPreviewWriterId = null }) => {
                 ))}
               <span style={{ marginLeft: 'auto' }}>
                 Net payable:{' '}
-                <strong style={{ color: 'var(--accent)' }}>{formatCurrency(Number(netEarnings.payable))}</strong>
+                <strong style={{ color: 'var(--accent)' }}>{formatCurrency(Number(rangeEarnings.payable))}</strong>
               </span>
             </div>
           )}
@@ -3518,7 +3541,7 @@ const Revenue = ({ portalPreviewWriterId = null }) => {
                     <>
                       <div className="summary-value">
                         {formatCurrency(
-                          isLivePortal && netEarnings ? Number(netEarnings.payable) : filteredTotalRevenue
+                          isLivePortal && rangeEarnings ? Number(rangeEarnings.payable) : filteredTotalRevenue
                         )}
                       </div>
                       <div className="summary-change positive">
