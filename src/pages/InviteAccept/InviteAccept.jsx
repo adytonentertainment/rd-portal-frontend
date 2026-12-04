@@ -18,6 +18,16 @@ import styles from './inviteAccept.module.css';
 // user set a password, then accepts → stores the session token and drops the
 // recipient into their portal. Invalid/expired tokens hit a friendly dead-end,
 // never an error trace.
+// The quiet text-link look of the page's other secondary action.
+const LINK_BUTTON = {
+  background: 'transparent',
+  border: 'none',
+  color: 'var(--accent)',
+  cursor: 'pointer',
+  marginTop: 8,
+  fontSize: 13,
+};
+
 const InviteAccept = () => {
   const { token } = useParams();
   const navigate = useNavigate();
@@ -54,9 +64,12 @@ const InviteAccept = () => {
           }
           if (!chosen && res.language && res.language !== lang) setLang(res.language);
         }
-      } catch {
-        // 400/404/expired/revoked all land here — a friendly dead-end, not a trace.
-        if (active) setDeadEnd(true);
+      } catch (err) {
+        // A friendly dead-end, not a trace — but say WHY when the server knows.
+        // Most people re-opening an old invite already set up their account
+        // with it; "ask for a new link" sent them to the publisher, whose
+        // re-invite is refused because they already have access.
+        if (active) setDeadEnd(err?.detail?.detail?.reason || 'invalid');
       } finally {
         if (active) setLoading(false);
       }
@@ -133,11 +146,33 @@ const InviteAccept = () => {
             <div className={styles.centered}>
               <CircularProgress size={22} />
             </div>
+          ) : deadEnd === 'used' ? (
+            <>
+              <h1 className={styles.title}>{t('invite.usedTitle')}</h1>
+              <p className={styles.sub}>{t('invite.usedSub')}</p>
+              <FlatButton onClick={() => navigate('/login')}>{t('invite.goToSignIn')}</FlatButton>
+              <button
+                type="button"
+                className={styles.linkButton}
+                onClick={() => navigate('/forgotPassword')}
+                style={LINK_BUTTON}
+              >
+                {t('auth.forgot')}
+              </button>
+            </>
           ) : deadEnd ? (
             <>
               <h1 className={styles.title}>{t('invite.deadTitle')}</h1>
-              <p className={styles.sub}>{t('invite.deadSub')}</p>
+              <p className={styles.sub}>{deadEnd === 'invalid' ? t('invite.deadSub') : t('invite.expiredSub')}</p>
               <FlatButton onClick={() => navigate('/login')}>{t('invite.goToSignIn')}</FlatButton>
+              <button
+                type="button"
+                className={styles.linkButton}
+                onClick={() => navigate('/forgotPassword')}
+                style={LINK_BUTTON}
+              >
+                {t('auth.forgot')}
+              </button>
             </>
           ) : (
             <form className={styles.form} onSubmit={handleAccept}>

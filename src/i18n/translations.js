@@ -261,7 +261,7 @@ const translations = {
     'invite.features': 'See your statements, earnings and payment history.',
     'invite.aClient': 'a client',
     'invite.username': 'Username',
-    'invite.usernameHint': "You'll sign in with this.",
+    'invite.usernameHint': 'You can sign in with this or with your email address.',
     'invite.yourPassword': 'Your password',
     'invite.setPassword': 'Choose a password',
     'invite.existingHint': 'This email already has an account. Enter its password and this client is added to it.',
@@ -271,6 +271,11 @@ const translations = {
     'invite.goToSignIn': 'Go to sign in',
     'invite.deadTitle': 'This invite link is no longer valid',
     'invite.deadSub': 'It may have expired, been revoked or already been used. Ask whoever sent it for a new link.',
+    'invite.usedTitle': 'Your portal is already set up',
+    'invite.usedSub':
+      'This link was already used to create your account, so it only works once. Sign in with your email address and the password you chose. Forgot it? You can reset it.',
+    'invite.expiredSub':
+      'This link has expired or was replaced by a newer one. If you already set up your account, sign in with your email address. Otherwise, ask whoever sent it for a new link.',
     'invite.errTaken': 'That username is taken. Please choose another.',
     'invite.errOffline': 'Cannot reach the server. Please try again in a moment.',
     'invite.errInvalid': 'This invite link is no longer valid.',
@@ -523,7 +528,7 @@ const translations = {
     'invite.features': 'Consulta tus estados de cuenta, ingresos e historial de pagos.',
     'invite.aClient': 'un cliente',
     'invite.username': 'Nombre de usuario',
-    'invite.usernameHint': 'Lo usarás para iniciar sesión.',
+    'invite.usernameHint': 'Podrás iniciar sesión con este nombre o con tu correo electrónico.',
     'invite.yourPassword': 'Tu contraseña',
     'invite.setPassword': 'Elige una contraseña',
     'invite.existingHint': 'Este correo ya tiene una cuenta. Escribe su contraseña y este cliente se añadirá a ella.',
@@ -535,6 +540,11 @@ const translations = {
     'invite.deadTitle': 'Este enlace de invitación ya no es válido',
     'invite.deadSub':
       'Puede que haya caducado, se haya revocado o ya se haya usado. Pide un enlace nuevo a quien te lo envió.',
+    'invite.usedTitle': 'Tu portal ya está configurado',
+    'invite.usedSub':
+      'Este enlace ya se usó para crear tu cuenta, así que solo funciona una vez. Inicia sesión con tu correo electrónico y la contraseña que elegiste. ¿La olvidaste? Puedes restablecerla.',
+    'invite.expiredSub':
+      'Este enlace caducó o fue reemplazado por uno más reciente. Si ya configuraste tu cuenta, inicia sesión con tu correo electrónico. Si no, pide un enlace nuevo a quien te lo envió.',
     'invite.errTaken': 'Ese nombre de usuario ya está en uso. Elige otro.',
     'invite.errOffline': 'No se puede conectar con el servidor. Inténtalo de nuevo en un momento.',
     'invite.errInvalid': 'Este enlace de invitación ya no es válido.',
