@@ -94,6 +94,12 @@ const InviteAccept = () => {
     return server(err, 'auth.somethingWrong');
   };
 
+  // A publisher's re-invite to someone who already has a login: the link sets
+  // a new password on that login (how a locked-out client gets back in).
+  const restoring = !!preview?.restores_login;
+  // Choosing a password (first setup or recovery) vs proving an existing one.
+  const settingNew = !preview?.has_login || restoring;
+
   const handleAccept = async (e) => {
     e?.preventDefault();
     if (submitting) return;
@@ -102,11 +108,11 @@ const InviteAccept = () => {
       return;
     }
     if (preview?.needs_password && !password) {
-      setError(preview?.has_login ? t('invite.errNeedExisting') : t('invite.errNeedNew'));
+      setError(settingNew ? t('invite.errNeedNew') : t('invite.errNeedExisting'));
       return;
     }
     // A new password is checked here first, in the reader's language.
-    if (preview?.needs_password && !preview?.has_login) {
+    if (preview?.needs_password && settingNew) {
       const check = validatePassword(password, t);
       if (!check.isValid) {
         setError(check.errors.join(' · '));
@@ -179,10 +185,10 @@ const InviteAccept = () => {
               <div className={styles.badge}>
                 <FaCheckCircle size={20} />
               </div>
-              <h1 className={styles.title}>{t('invite.title')}</h1>
+              <h1 className={styles.title}>{restoring ? t('invite.restoreTitle') : t('invite.title')}</h1>
               <p className={styles.sub}>
                 {/* The names are bold wherever the translation puts them. */}
-                {t('invite.access')
+                {t(restoring ? 'invite.restoreSub' : 'invite.access')
                   .split(/(\{writer\}|\{email\})/)
                   .map((part, i) =>
                     part === '{writer}' ? (
@@ -193,8 +199,16 @@ const InviteAccept = () => {
                       part
                     )
                   )}{' '}
-                {t('invite.features')}
+                {!restoring && t('invite.features')}
               </p>
+
+              {restoring && preview.username && (
+                <p className={styles.sub}>
+                  {t('invite.restoreUsername')
+                    .split(/(\{username\})/)
+                    .map((part, i) => (part === '{username}' ? <strong key={i}>{preview.username}</strong> : part))}
+                </p>
+              )}
 
               {/* Only when setting up a login. If this address already has
                   one, this invite adds a client to it and the account keeps the
@@ -212,13 +226,19 @@ const InviteAccept = () => {
 
               {preview.needs_password && !preview.requires_sign_in && (
                 <Input
-                  label={preview.has_login ? t('invite.yourPassword') : t('invite.setPassword')}
+                  label={
+                    restoring
+                      ? t('invite.newPassword')
+                      : preview.has_login
+                        ? t('invite.yourPassword')
+                        : t('invite.setPassword')
+                  }
                   type={showPassword ? 'text' : 'password'}
                   value={password}
                   onValueChange={setPassword}
                   isRequired
-                  autoComplete={preview.has_login ? 'current-password' : 'new-password'}
-                  description={preview.has_login ? t('invite.existingHint') : getPasswordRequirements(t)}
+                  autoComplete={settingNew ? 'new-password' : 'current-password'}
+                  description={settingNew ? getPasswordRequirements(t) : t('invite.existingHint')}
                   endContent={
                     <button
                       type="button"
@@ -238,10 +258,16 @@ const InviteAccept = () => {
               {/* FlatButton renders a <div>, so it can't submit the form via
                   type="submit" — wire the click straight to handleAccept. */}
               <FlatButton onClick={submitting || preview.requires_sign_in ? undefined : handleAccept}>
-                {submitting ? <CircularProgress size={16} /> : t('invite.accept')}
+                {submitting ? (
+                  <CircularProgress size={16} />
+                ) : restoring ? (
+                  t('invite.restoreAccept')
+                ) : (
+                  t('invite.accept')
+                )}
               </FlatButton>
 
-              {(preview.has_login || preview.requires_sign_in) && (
+              {((preview.has_login && !restoring) || preview.requires_sign_in) && (
                 <button
                   type="button"
                   className={styles.linkButton}

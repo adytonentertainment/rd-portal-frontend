@@ -689,14 +689,18 @@ const AdminWriters = () => {
                             >
                               {pill.label}
                             </span>
-                            {statementsLive && w.portal_status !== 'active' && (
+                            {statementsLive && (
                               <button
                                 className={styles.inviteRowBtn}
-                                title="Invite this client to claim their portal account"
+                                title={
+                                  w.portal_status === 'active'
+                                    ? 'Email this client a link to choose a new password for their portal login'
+                                    : 'Invite this client to claim their portal account'
+                                }
                                 onClick={() => setInviteWriter(w)}
                               >
                                 <FaEnvelope size={10} />
-                                {w.portal_status === 'invited' ? 'Re-invite' : 'Invite'}
+                                {w.portal_status === 'invited' || w.portal_status === 'active' ? 'Re-invite' : 'Invite'}
                               </button>
                             )}
                           </div>

@@ -142,6 +142,10 @@ const InviteDialog = ({ writer, onClose, onChanged }) => {
   };
 
   const pending = invites.filter((i) => i.active && !i.accepted);
+  // Re-inviting someone who already has access is allowed: the email's link
+  // lets them choose a new password for their existing login.
+  const chosenContact = contacts.find((c) => sameAddress(c.email, email));
+  const reinvite = !!chosenContact && contactState(chosenContact).label === 'Has access';
   const accepted = invites.filter((i) => i.accepted);
 
   return (
@@ -191,6 +195,12 @@ const InviteDialog = ({ writer, onClose, onChanged }) => {
                 })}
               </ul>
               <span className={styles.mutedNote}>Pick one to invite, or type any other address below.</span>
+              {reinvite && (
+                <span className={styles.mutedNote}>
+                  This person already has a login. Re-inviting emails them a link to choose a new password; their
+                  username and access stay the same.
+                </span>
+              )}
             </div>
           )}
 
@@ -251,6 +261,7 @@ const InviteDialog = ({ writer, onClose, onChanged }) => {
                     <span className={styles.contactEmail}>
                       {i.email}
                       <span className={`${styles.pill} ${styles.pillInvited}`}>{deliveryLabel(i)}</span>
+                      {i.restores_login && <span className={styles.mutedNote}>New password link</span>}
                       {i.delivery_status === 'failed' && (
                         <span className={styles.deliveryError} title={i.delivery_error}>
                           <FaExclamationTriangle size={10} /> Email did not go out — send the link yourself
@@ -281,7 +292,7 @@ const InviteDialog = ({ writer, onClose, onChanged }) => {
             Close
           </button>
           <button className={styles.primaryBtn} onClick={handleSend} disabled={sending}>
-            {sending ? 'Sending…' : 'Send invite'}
+            {sending ? 'Sending…' : reinvite ? 'Re-invite' : 'Send invite'}
           </button>
         </footer>
       </div>

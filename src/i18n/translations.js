@@ -271,6 +271,12 @@ const translations = {
     'invite.goToSignIn': 'Go to sign in',
     'invite.deadTitle': 'This invite link is no longer valid',
     'invite.deadSub': 'It may have expired, been revoked or already been used. Ask whoever sent it for a new link.',
+    'invite.restoreTitle': 'Set a new password',
+    'invite.restoreSub':
+      'Your portal for {writer} is already set up for {email}. Choose a new password to get back in.',
+    'invite.restoreUsername': 'Your username is {username}. You can also sign in with your email address.',
+    'invite.newPassword': 'New password',
+    'invite.restoreAccept': 'Save password and open my portal',
     'invite.usedTitle': 'Your portal is already set up',
     'invite.usedSub':
       'This link was already used to create your account, so it only works once. Sign in with your email address and the password you chose. Forgot it? You can reset it.',
@@ -540,6 +546,13 @@ const translations = {
     'invite.deadTitle': 'Este enlace de invitación ya no es válido',
     'invite.deadSub':
       'Puede que haya caducado, se haya revocado o ya se haya usado. Pide un enlace nuevo a quien te lo envió.',
+    'invite.restoreTitle': 'Crea una nueva contraseña',
+    'invite.restoreSub':
+      'Tu portal de {writer} ya está configurado para {email}. Elige una nueva contraseña para volver a entrar.',
+    'invite.restoreUsername':
+      'Tu nombre de usuario es {username}. También puedes iniciar sesión con tu correo electrónico.',
+    'invite.newPassword': 'Nueva contraseña',
+    'invite.restoreAccept': 'Guardar contraseña y abrir mi portal',
     'invite.usedTitle': 'Tu portal ya está configurado',
     'invite.usedSub':
       'Este enlace ya se usó para crear tu cuenta, así que solo funciona una vez. Inicia sesión con tu correo electrónico y la contraseña que elegiste. ¿La olvidaste? Puedes restablecerla.',
