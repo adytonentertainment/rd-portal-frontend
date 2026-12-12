@@ -80,7 +80,7 @@ const ResetPassword = () => {
         >
           <CardHeader className="flex flex-col gap-1 pb-4">
             <h1 className="text-xl font-semibold text-center" style={{ color: 'var(--text)' }}>
-              {t('auth.newPasswordTitle')}
+              {searchParams.get('welcome') ? t('auth.welcomePasswordTitle') : t('auth.newPasswordTitle')}
             </h1>
           </CardHeader>
           <CardBody className="gap-4">

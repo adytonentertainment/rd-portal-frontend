@@ -43,3 +43,8 @@ export const listAdmins = (pendingOnly = false) =>
 export const approveAdmin = (userId) => request({ url: `/admin/accounts/admins/${userId}/approve`, method: 'POST' });
 
 export const revokeAdmin = (userId) => request({ url: `/admin/accounts/admins/${userId}/revoke`, method: 'POST' });
+
+// Make someone an admin by email (no signup code). A new address gets an
+// account and a set-password email; an existing account is granted access.
+// -> { ...account, outcome: 'invited'|'promoted'|'approved', email_sent, email_error, set_password_url? }
+export const addAdmin = (email) => request({ url: '/admin/accounts/admins', method: 'POST', data: { email } });

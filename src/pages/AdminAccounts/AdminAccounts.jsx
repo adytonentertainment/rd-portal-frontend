@@ -1,21 +1,24 @@
 import { Helmet } from 'react-helmet-async';
 import { useCallback, useEffect, useState } from 'react';
 import { Navigate } from 'react-router-dom';
-import { FaCheck, FaClock, FaUserShield, FaSyncAlt, FaBan } from 'react-icons/fa';
+import { FaCheck, FaClock, FaUserShield, FaSyncAlt, FaBan, FaUserPlus } from 'react-icons/fa';
 import Sidebar from '../../components/Sidebar/Sidebar';
 import { useIsAdmin } from '../../utils/auth';
-import { listAdmins, approveAdmin, revokeAdmin } from '../../api/accounts';
+import { listAdmins, approveAdmin, revokeAdmin, addAdmin } from '../../api/accounts';
 import { brand } from '../../config/brand';
 import styles from './adminAccounts.module.css';
 
-// Admin approval queue. Self-registered admins land pending (backend refuses
-// every admin route for them) until someone here approves them.
+// Admin accounts: add an admin by email, approve self-registered admins (they
+// land pending and the backend refuses every admin route for them), revoke.
 const AdminAccounts = () => {
   const isAdmin = useIsAdmin();
   const [admins, setAdmins] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [busyId, setBusyId] = useState(null);
+  const [newEmail, setNewEmail] = useState('');
+  const [adding, setAdding] = useState(false);
+  const [added, setAdded] = useState(null);
 
   const load = useCallback(async () => {
     try {
@@ -46,6 +49,25 @@ const AdminAccounts = () => {
     }
   };
 
+  const submitAdd = async (e) => {
+    e.preventDefault();
+    const email = newEmail.trim();
+    if (!email || adding) return;
+    setAdding(true);
+    setError(null);
+    setAdded(null);
+    try {
+      const result = await addAdmin(email);
+      setAdded(result);
+      setNewEmail('');
+      await load();
+    } catch (err) {
+      setError(err);
+    } finally {
+      setAdding(false);
+    }
+  };
+
   if (!isAdmin) return <Navigate to="/earnings" replace />;
 
   const pending = admins.filter((a) => !a.effective);
@@ -63,14 +85,43 @@ const AdminAccounts = () => {
             <div>
               <h1 className={styles.title}>Admin accounts</h1>
               <p className={styles.sub}>
-                Admin accounts stay locked out until approved here. {pending.length} awaiting approval · {active.length}{' '}
-                active.
+                Add an admin by email, or approve people who signed up as admins. {pending.length} awaiting approval ·{' '}
+                {active.length} active.
               </p>
             </div>
             <button className={styles.refresh} onClick={load} type="button">
               <FaSyncAlt size={11} /> Refresh
             </button>
           </div>
+
+          <section className={styles.panel}>
+            <div className={styles.panelHead}>
+              <FaUserPlus size={12} /> Add an admin
+            </div>
+            <form className={styles.addForm} onSubmit={submitAdd}>
+              <label className={styles.addLabel} htmlFor="add-admin-email">
+                Email address
+              </label>
+              <input
+                id="add-admin-email"
+                className={styles.addInput}
+                type="email"
+                required
+                placeholder="name@regaliasdigitales.com"
+                value={newEmail}
+                onChange={(e) => setNewEmail(e.target.value)}
+                disabled={adding}
+              />
+              <button className={styles.approve} disabled={adding || !newEmail.trim()} type="submit">
+                <FaUserPlus size={10} /> {adding ? 'Adding…' : 'Add admin'}
+              </button>
+            </form>
+            <p className={styles.addHint}>
+              They get full admin access to every client. Someone new receives an email to choose a password; an
+              existing portal login is upgraded and keeps its password.
+            </p>
+            {added && <AddResult result={added} />}
+          </section>
 
           {error && <div className={styles.error}>{error.message || 'Could not load admin accounts.'}</div>}
           {loading && <div className={styles.muted}>Loading…</div>}
@@ -137,6 +188,47 @@ const AdminAccounts = () => {
         </main>
       </div>
     </>
+  );
+};
+
+// What happened after "Add admin", in plain words. When the email could not be
+// sent, show the set-password link so it can be passed on another way.
+const AddResult = ({ result }) => {
+  const [copied, setCopied] = useState(false);
+  const who = result.email;
+  const done =
+    {
+      invited: `${who} was added as an admin.`,
+      promoted: `${who} already had a portal login and is now an admin.`,
+      approved: `${who} was approved as an admin.`,
+    }[result.outcome] || `${who} is now an admin.`;
+  const mail = result.email_sent
+    ? result.outcome === 'invited'
+      ? ' We emailed them a link to choose a password (valid for 7 days).'
+      : ' We emailed them to let them know.'
+    : ` The email was not sent${result.email_error ? ` (${result.email_error})` : ''}.`;
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(result.set_password_url);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  };
+  return (
+    <div className={result.email_sent ? styles.notice : styles.warn} role="status">
+      {done}
+      {mail}
+      {result.set_password_url && (
+        <div className={styles.linkRow}>
+          <span>Send them this link yourself (single use, 7 days):</span>
+          <input className={styles.addInput} readOnly value={result.set_password_url} aria-label="Set-password link" />
+          <button className={styles.revoke} onClick={copy} type="button">
+            {copied ? 'Copied' : 'Copy link'}
+          </button>
+        </div>
+      )}
+    </div>
   );
 };
 

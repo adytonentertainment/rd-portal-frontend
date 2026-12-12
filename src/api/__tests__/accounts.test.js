@@ -1,6 +1,6 @@
 /* eslint-env jest */
 import axios from 'axios';
-import { registerAccount, login, getMyAccount, listAdmins, approveAdmin, revokeAdmin } from '../accounts';
+import { registerAccount, login, getMyAccount, listAdmins, approveAdmin, revokeAdmin, addAdmin } from '../accounts';
 
 jest.mock('axios', () => ({ __esModule: true, default: jest.fn() }));
 
@@ -21,6 +21,7 @@ describe('URL + method mapping', () => {
     [() => listAdmins(), 'GET', '/admin/accounts/admins'],
     [() => approveAdmin(3), 'POST', '/admin/accounts/admins/3/approve'],
     [() => revokeAdmin(3), 'POST', '/admin/accounts/admins/3/revoke'],
+    [() => addAdmin('a@b.com'), 'POST', '/admin/accounts/admins'],
   ])('maps %#', async (call, method, path) => {
     await call();
     const cfg = last();
@@ -86,5 +87,12 @@ describe('listAdmins', () => {
     expect(last().params).toEqual({ pending: true });
     await listAdmins(false);
     expect(last().params).toEqual({});
+  });
+});
+
+describe('addAdmin', () => {
+  it('sends only the email', async () => {
+    await addAdmin('daniel@rd.com');
+    expect(last().data).toEqual({ email: 'daniel@rd.com' });
   });
 });
