@@ -19,6 +19,7 @@ import { assignUnmatchedToClient } from '../../api/writersAdmin';
 import { getWriterRoster, addWriter, removeWriter } from '../../mocks/distributionState';
 import WriterFormModal from './WriterFormModal';
 import InviteDialog from './InviteDialog';
+import { summarizeInvites } from './inviteCounts';
 import CorrectionsDialog from './CorrectionsDialog';
 import styles from './adminWriters.module.css';
 
@@ -238,23 +239,13 @@ const AdminWriters = () => {
   const selectedRows = items.filter((w) => selectedIds.has(w.id));
   const selectedHoldingMoney = selectedRows.filter((w) => (w.account_count || 0) > 0);
 
-  // Why each selected client would or wouldn't get mail. Mirrors the order the
-  // backend skips in, so the confirmation promises exactly what happens — "412
-  // selected" means nothing when 90 of them have no address on file.
-  const inviteBucket = (w) => {
-    if (w.is_house_account) return 'house';
-    if (w.status === 'offboarded') return 'offboarded';
-    if (!w.primary_email) return 'noEmail';
-    if (w.portal_status === 'active') return 'active';
-    if (w.portal_status === 'invited') return 'pending';
-    return 'send';
-  };
-  const buckets = selectedRows.reduce((acc, w) => {
-    const b = inviteBucket(w);
-    (acc[b] = acc[b] || []).push(w);
-    return acc;
-  }, {});
-  const willEmail = (buckets.send || []).length + (resendPending ? (buckets.pending || []).length : 0);
+  // Who the bulk invite would email, counted per contact: every address on a
+  // client gets its own invite (client, manager, attorney…), so the numbers
+  // here are emails, not clients. Mirrors the backend's per-address rule so
+  // the confirmation promises exactly what happens.
+  const inv = summarizeInvites(selectedRows, resendPending);
+  const willEmail = inv.willEmail;
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
   const handleBulkRemove = async () => {
     setConfirmBulk(false);
@@ -493,9 +484,9 @@ const AdminWriters = () => {
             <div className={styles.bulkBar}>
               <span className={styles.bulkCount}>
                 {selectedIds.size} selected
-                {(buckets.noEmail || []).length > 0 && ` · ${(buckets.noEmail || []).length} with no email`}
-                {(buckets.active || []).length > 0 && ` · ${(buckets.active || []).length} already in`}
-                {(buckets.pending || []).length > 0 && ` · ${(buckets.pending || []).length} invite pending`}
+                {inv.noEmail > 0 && ` · ${inv.noEmail} with no email`}
+                {inv.active > 0 && ` · ${plural(inv.active, 'contact', 'contacts')} already in`}
+                {inv.pending > 0 && ` · ${plural(inv.pending, 'invite', 'invites')} pending`}
                 {canBulkRemove &&
                   selectedHoldingMoney.length > 0 &&
                   ` · ${selectedHoldingMoney.length} hold statement accounts and will be offboarded, not deleted`}
@@ -510,10 +501,10 @@ const AdminWriters = () => {
                 title={
                   willEmail === 0
                     ? 'None of the selected clients can be emailed — see the counts on the left'
-                    : 'Email each selected client an invite to their portal'
+                    : 'Email every contact on file for the selected clients an invite to their portal'
                 }
               >
-                {bulkBusy ? 'Working…' : `Invite ${willEmail}`}
+                {bulkBusy ? 'Working…' : `Invite ${plural(willEmail, 'contact', 'contacts')}`}
               </button>
               {canBulkRemove && (
                 <button className={styles.dangerBtn} onClick={() => setConfirmBulk(true)} disabled={bulkBusy}>
@@ -872,36 +863,37 @@ const AdminWriters = () => {
       {confirmInvite && (
         <div className={styles.overlay} onClick={() => setConfirmInvite(false)}>
           <div className={styles.confirmModal} onClick={(e) => e.stopPropagation()}>
-            <h3 className={styles.confirmTitle}>Email {willEmail} client(s) an invite?</h3>
+            <h3 className={styles.confirmTitle}>
+              Email {plural(willEmail, 'invite', 'invites')} to the contacts of{' '}
+              {plural(inv.clientsReached, 'client', 'clients')}?
+            </h3>
             <p className={styles.confirmBody}>
-              Each one gets a single email at their primary contact address, in their own language, with a link that
-              expires in 14 days. Sending is paced, so a large batch takes a few minutes to go out.
+              Every contact on file for each client gets their own invite — the client and any manager, attorney or
+              other address listed — in the client&apos;s language, with a link that expires in 14 days. Contacts who
+              already use the portal are not emailed. Sending is paced, so a large batch takes a few minutes to go out.
             </p>
-            {((buckets.noEmail || []).length > 0 ||
-              (buckets.active || []).length > 0 ||
-              (buckets.pending || []).length > 0 ||
-              (buckets.house || []).length > 0 ||
-              (buckets.offboarded || []).length > 0) && (
+            {(inv.noEmail || inv.active || inv.pending || inv.house || inv.publisherOwned || inv.offboarded) > 0 && (
               <p className={styles.confirmBody}>
                 Not emailed:{' '}
                 {[
-                  (buckets.noEmail || []).length && `${buckets.noEmail.length} with no address on file`,
-                  (buckets.active || []).length && `${buckets.active.length} already using the portal`,
-                  !resendPending && (buckets.pending || []).length && `${buckets.pending.length} already invited`,
-                  (buckets.house || []).length && `${buckets.house.length} house account(s)`,
-                  (buckets.offboarded || []).length && `${buckets.offboarded.length} offboarded`,
+                  inv.noEmail && `${plural(inv.noEmail, 'client', 'clients')} with no address on file`,
+                  inv.active && `${plural(inv.active, 'contact', 'contacts')} already using the portal`,
+                  !resendPending && inv.pending && `${plural(inv.pending, 'contact', 'contacts')} already invited`,
+                  inv.house && `${inv.house} house account(s)`,
+                  inv.publisherOwned && `${inv.publisherOwned} publisher-owned catalog(s)`,
+                  inv.offboarded && `${inv.offboarded} offboarded`,
                 ]
                   .filter(Boolean)
                   .join(' · ')}
                 .
               </p>
             )}
-            {(buckets.pending || []).length > 0 && (
+            {inv.pending > 0 && (
               <label className={styles.confirmBody} style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
                 <input type="checkbox" checked={resendPending} onChange={(e) => setResendPending(e.target.checked)} />
                 <span>
-                  Also re-send to the {buckets.pending.length} with an invite already pending — for the spam-folder
-                  case. This issues a new link and the old one stops working.
+                  Also re-send to the {plural(inv.pending, 'contact', 'contacts')} with an invite already pending — for
+                  the spam-folder case. This issues a new link and the old one stops working.
                 </span>
               </label>
             )}
@@ -910,7 +902,7 @@ const AdminWriters = () => {
                 Cancel
               </button>
               <button className={styles.primaryBtn} onClick={handleBulkInvite} disabled={willEmail === 0}>
-                Send {willEmail} invite(s)
+                Send {plural(willEmail, 'invite', 'invites')}
               </button>
             </div>
           </div>
@@ -920,7 +912,11 @@ const AdminWriters = () => {
       {inviteResult && (
         <div className={styles.overlay} onClick={() => setInviteResult(null)}>
           <div className={styles.confirmModal} onClick={(e) => e.stopPropagation()}>
-            <h3 className={styles.confirmTitle}>{inviteResult.queued.length} invite(s) on their way</h3>
+            <h3 className={styles.confirmTitle}>
+              {plural(inviteResult.queued.length, 'invite', 'invites')} on their way
+              {inviteResult.clients_invited != null &&
+                ` to the contacts of ${plural(inviteResult.clients_invited, 'client', 'clients')}`}
+            </h3>
             <p className={styles.confirmBody}>
               They send in the background — the roster shows “Invited” as each one goes out, and any that bounce show
               the reason on that client&apos;s invite dialog.
