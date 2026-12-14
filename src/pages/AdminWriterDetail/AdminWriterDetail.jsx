@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Helmet } from 'react-helmet-async';
-import { Navigate, useNavigate, useParams } from 'react-router-dom';
+import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { FaArrowLeft, FaCheck, FaPaperPlane, FaClock, FaEnvelope, FaPen, FaEye } from 'react-icons/fa';
 import Sidebar from '../../components/Sidebar/Sidebar';
 import { useIsAdmin } from '../../utils/auth';
@@ -58,6 +58,10 @@ const AdminWriterDetail = () => {
   const isAdmin = useIsAdmin();
   const { id } = useParams();
   const navigate = useNavigate();
+  // The roster page/filters this client was opened from, so "All clients"
+  // returns there instead of page 1.
+  const location = useLocation();
+  const rosterQuery = typeof location.state?.rosterQuery === 'string' ? location.state.rosterQuery : '';
 
   // Find the client to move an account to. Searches the roster by name, payee
   // or contact email — the same search the roster page uses — because two
@@ -207,7 +211,7 @@ const AdminWriterDetail = () => {
         <div className="flex flex-col flex-nowrap h-full" style={{ position: 'relative' }}>
           <Sidebar />
           <main className={styles.shell}>
-            <button className={styles.backBtn} onClick={() => navigate('/admin/writers')}>
+            <button className={styles.backBtn} onClick={() => navigate(`/admin/writers${rosterQuery}`)}>
               <FaArrowLeft size={11} /> All clients
             </button>
 

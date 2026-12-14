@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Helmet } from 'react-helmet-async';
-import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
+import { Navigate, useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom';
 import { FaUserPlus, FaSearch, FaPen, FaEnvelope, FaTrash, FaTimes, FaFileExcel, FaSpinner } from 'react-icons/fa';
 import Sidebar from '../../components/Sidebar/Sidebar';
 import { useIsAdmin } from '../../utils/auth';
@@ -19,12 +19,11 @@ import { assignUnmatchedToClient } from '../../api/writersAdmin';
 import { getWriterRoster, addWriter, removeWriter } from '../../mocks/distributionState';
 import WriterFormModal from './WriterFormModal';
 import InviteDialog from './InviteDialog';
+import { PAGE_SIZE_OPTIONS, readRosterView, rosterQuery } from './rosterUrl';
 import { summarizeInvites } from './inviteCounts';
 import CorrectionsDialog from './CorrectionsDialog';
 import styles from './adminWriters.module.css';
 
-const PAGE_SIZE_OPTIONS = [20, 50, 100];
-const DEFAULT_PAGE_SIZE = 20;
 const DEBOUNCE_MS = 300;
 
 const KIND_LABEL = { client: 'Client', commission_partner: 'Commission partner' };
@@ -73,11 +72,17 @@ const demoRows = (search, page, pageSize) => {
 const AdminWriters = () => {
   const isAdmin = useIsAdmin();
   const navigate = useNavigate();
+  const location = useLocation();
+  const navigationType = useNavigationType();
+  // Page, size, search and filters start from the address bar, so coming back
+  // to the roster (Back, or "All clients" on a client) lands where you left.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [initialView] = useState(() => readRosterView(searchParams));
 
-  const [search, setSearch] = useState('');
-  const [debounced, setDebounced] = useState('');
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const [search, setSearch] = useState(initialView.search);
+  const [debounced, setDebounced] = useState(initialView.search);
+  const [page, setPage] = useState(initialView.page);
+  const [pageSize, setPageSize] = useState(initialView.pageSize);
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -88,7 +93,6 @@ const AdminWriters = () => {
   const [busyId, setBusyId] = useState(null);
   // The dashboard's "Fix" link (/admin/writers?fix=1) opens straight into the
   // list of clients that block a send — missing info OR no statements.
-  const [searchParams] = useSearchParams();
   // Selection works anywhere in the roster, because onboarding the roster is
   // the whole point of inviting in bulk. The DESTRUCTIVE bulk action stays
   // pinned to the needs-attention view: select-all across 810 clients next to
@@ -110,10 +114,8 @@ const AdminWriters = () => {
   const [resendPending, setResendPending] = useState(false);
   // "Show only who is missing data" — sits with the client / commission-partner
   // filters, because the question is always "missing for WHICH group".
-  const [dataGapOnly, setDataGapOnly] = useState(false);
-  const [needsFixOnly, setNeedsFixOnly] = useState(
-    searchParams.get('fix') === '1' || searchParams.get('needs_info') === '1'
-  );
+  const [dataGapOnly, setDataGapOnly] = useState(initialView.dataGap);
+  const [needsFixOnly, setNeedsFixOnly] = useState(initialView.needsFix);
   const [roster, setRoster] = useState(null);
   const [importing, setImporting] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -143,14 +145,47 @@ const AdminWriters = () => {
     }
   };
 
-  // Debounce the search box (≥250ms) before hitting the API, and reset to page 1.
+  // Debounce the search box (≥250ms) before hitting the API, and reset to page 1
+  // — only when the text actually changed. Resetting on mount as well is what
+  // threw a returning admin back to page 1.
   useEffect(() => {
+    if (search === debounced) return undefined;
     const t = setTimeout(() => {
       setDebounced(search);
       setPage(1);
     }, DEBOUNCE_MS);
     return () => clearTimeout(t);
   }, [search]);
+
+  // Mirror the view into the address bar. `replace`, so paging through the
+  // roster does not stack up history entries for Back to wade through.
+  const viewQuery = rosterQuery({
+    page,
+    pageSize,
+    search: debounced,
+    needsFix: needsFixOnly,
+    dataGap: dataGapOnly,
+  });
+  useEffect(() => {
+    if (viewQuery !== location.search) setSearchParams(new URLSearchParams(viewQuery), { replace: true });
+  }, [viewQuery]);
+
+  // And the other way: an address change that did not come from this screen
+  // (the sidebar's plain "Clients" link, a dashboard Fix link) resets the view
+  // to match it instead of leaving page 6 on screen under a page-1 address.
+  // This screen's own writes are REPLACE navigations; only a PUSH or POP from
+  // elsewhere may change the view, or a quick double "Next" could be undone by
+  // the first click's address arriving late.
+  useEffect(() => {
+    if (navigationType === 'REPLACE' || location.search === viewQuery) return;
+    const v = readRosterView(new URLSearchParams(location.search));
+    setSearch(v.search);
+    setDebounced(v.search);
+    setPage(v.page);
+    setPageSize(v.pageSize);
+    setNeedsFixOnly(v.needsFix);
+    setDataGapOnly(v.dataGap);
+  }, [location.key]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -206,6 +241,12 @@ const AdminWriters = () => {
   const items = data?.items || [];
   const total = data?.total || 0;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
+
+  // A remembered page that no longer exists (clients removed, filter changed
+  // elsewhere) falls back to the last real page rather than an empty table.
+  useEffect(() => {
+    if (data && !loading && page > totalPages) setPage(totalPages);
+  }, [data, loading, page, totalPages]);
 
   // Checkboxes anywhere in the live roster; Remove only in the cleanup view.
   const bulkMode = statementsLive;
@@ -573,7 +614,10 @@ const AdminWriters = () => {
                           </td>
                         )}
                         <td>
-                          <button className={styles.nameLink} onClick={() => navigate(`/admin/writers/${w.id}`)}>
+                          <button
+                            className={styles.nameLink}
+                            onClick={() => navigate(`/admin/writers/${w.id}`, { state: { rosterQuery: viewQuery } })}
+                          >
                             {w.canonical_name}
                           </button>
                           {/* Acquired: on the roster for accounting, invisible to
